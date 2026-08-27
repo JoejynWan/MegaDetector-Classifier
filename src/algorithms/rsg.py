@@ -47,7 +47,9 @@ class RSG(pl.LightningModule):
                                                             loss_type=self.hparams.loss_type,
                                                             head_lists=head_lists, 
                                                             phase_train=True, 
-                                                            epoch_thresh=epoch_thresh)
+                                                            epoch_thresh=epoch_thresh,
+                                                            n_center=self.hparams.n_center,
+                                                            transfer_strength=self.hparams.transfer_strength)
 
     def configure_optimizers(self):
         """
