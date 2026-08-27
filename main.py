@@ -30,9 +30,7 @@ def main(
         session:int=0,
         seed:int=0,
         dev:bool=False,
-        val:bool=False,
-        test:bool=False,
-        predict:bool=False,
+        mode:str='train_only',
         predict_root:str=""
     ):
     """
@@ -49,8 +47,7 @@ def main(
         session (int): Session number for logging purposes.
         seed (int): Random seed for reproducibility.
         dev (bool): Development mode flag.
-        val (bool): Validation mode flag.
-        predict (bool): Prediction mode flag.
+        mode (str): What to run. One of: train_only, train_test, val, test, predict.
         predict_root (str): Root directory for prediction outputs.
     """
 
@@ -68,10 +65,13 @@ def main(
     with open(config) as f:
         conf = Munch(yaml.load(f, Loader=yaml.FullLoader))
     conf.evaluate = evaluate
-    conf.val = val
-    conf.test = test
-    conf.predict = predict
+    conf.mode = mode
     conf.predict_root = predict_root
+
+    valid_modes = ('train_only', 'train_test', 'val', 'test', 'predict')
+    if mode not in valid_modes:
+        raise ValueError('Invalid mode: {}. Available options: {}.'.format(
+            mode, ', '.join(valid_modes)))
 
     # Set a global seed for reproducibility
     pl.seed_everything(seed)
@@ -90,9 +90,9 @@ def main(
         else:
             raise ValueError('Invalid split type: {}. Available options: random, location, sequence.'.format(conf.split_type))
         
-    if not conf.predict:
+    if conf.mode != 'predict':
         # Get the path to the annotation files, and we only want to do this if we are not predicting
-        if conf.test:
+        if conf.mode == 'test':
             test_annotations = os.path.join(conf.dataset_root, 'test_annotations.csv')
             # Crop test data (most likely we don't need this)
             batch_detection_cropping.batch_detection_cropping(conf.dataset_root, os.path.join(conf.dataset_root, "cropped_resized"), test_annotations)
@@ -170,16 +170,22 @@ def main(
     )
     # Training, validation, or evaluation execution based on the mode
     if evaluate is not None:
-        if val:
+        if conf.mode == 'val':
             trainer.validate(learner, dataloaders=[dataset.val_dataloader()], ckpt_path=evaluate)
-        elif predict:
+        elif conf.mode == 'predict':
             trainer.predict(learner, dataloaders=[dataset.predict_dataloader()], ckpt_path=evaluate)
-        elif test:
+        elif conf.mode == 'test':
             trainer.test(learner, dataloaders=[dataset.test_dataloader()], ckpt_path=evaluate)
         else:
-            print('Invalid mode for evaluation.')
+            raise ValueError('Mode {} needs no --evaluate checkpoint.'.format(conf.mode))
     else:
-        trainer.fit(learner, datamodule=dataset)
+        if conf.mode == 'train_only':
+            trainer.fit(learner, datamodule=dataset)
+        elif conf.mode == 'train_test':
+            trainer.fit(learner, datamodule=dataset)
+            trainer.test(learner, dataloaders=[dataset.test_dataloader()], ckpt_path='best')
+        else:
+            raise ValueError('Mode {} requires an --evaluate checkpoint.'.format(conf.mode))
 # %%
 if __name__ == '__main__':
     app()

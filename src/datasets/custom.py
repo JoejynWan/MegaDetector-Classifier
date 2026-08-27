@@ -185,18 +185,26 @@ class Custom_Base(pl.LightningDataModule):
 
         print('Loading datasets...')
         # Load datasets for different modes (training, validation, testing, prediction)
-        if self.conf.predict:
+        if self.conf.mode == 'predict':
             self.dset_pr = self.ds(rootdir=self.conf.predict_root, dset='predict', transform=data_transforms['val'])
-        elif self.conf.test:
+        elif self.conf.mode == 'test':
             self.dset_te = self.ds(rootdir=self.conf.dataset_root, dset='test', transform=data_transforms['val'])
             self.id_to_labels = {i: l for i, l in np.unique(pd.Series(zip(self.dset_te.label_ids, self.dset_te.labels)))}
-        else:
+        elif self.conf.mode in ('train_only', 'train_test', 'val'):
             self.dset_tr = self.ds(rootdir=self.conf.dataset_root, dset='train', transform=data_transforms['train'])
             self.dset_val = self.ds(rootdir=self.conf.dataset_root, dset='val', transform=data_transforms['val'])
+
+            # train_test runs testing straight after fitting, so the test split is
+            # needed up front as well
+            if self.conf.mode == 'train_test':
+                self.dset_te = self.ds(rootdir=self.conf.dataset_root, dset='test', transform=data_transforms['val'])
 
             self.id_to_labels = {i: l for i, l in np.unique(pd.Series(zip(self.dset_tr.label_ids, self.dset_tr.labels)))}
             # Calculate class counts and label mappings
             self.unique_label_ids, self.train_class_counts = self.dset_tr.class_counts_cal()
+        else:
+            raise ValueError('Invalid mode: {}. Available options: train_only, '
+                             'train_test, val, test, predict.'.format(self.conf.mode))
 
         print('Datasets loaded.')
 
