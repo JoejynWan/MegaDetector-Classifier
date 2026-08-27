@@ -1,6 +1,7 @@
 import os
 import numpy as np
 import json
+import pandas as pd
 from datetime import datetime
 from tqdm import tqdm
 import random
@@ -176,14 +177,21 @@ class Plain(pl.LightningModule):
         total_file_ids = np.concatenate([x[5] for x in self.te_st_outs], axis=0)
 
         # Calculate the metrics and save the output
-        self.eval_logging(total_preds[total_label_ids != -1],
-                          total_label_ids[total_label_ids != -1],
-                          print_class_acc=False)
+        class_acc_df = self.eval_logging(total_preds[total_label_ids != -1],
+                                         total_label_ids[total_label_ids != -1],
+                                         print_class_acc=False)
+        class_acc_df.to_csv(os.path.join(self.hparams.save_dir, 'class_acc.csv'), index=False)
 
-        output_path = self.hparams.evaluate.replace('.ckpt', 'eval.npz') 
-        np.savez(output_path, preds=total_preds, label_ids=total_label_ids, feats=total_feats,
-                 logits=total_logits, labels=total_labels, file_ids=total_file_ids)  
-        print('Test output saved to {}.'.format(output_path))
+        eval_csv = pd.DataFrame(data={"file_ids": total_file_ids,
+                                      "preds": total_preds,
+                                      "label_ids": total_label_ids,
+                                      "labels": total_labels})
+        eval_csv.to_csv(os.path.join(self.hparams.save_dir, 'test_eval.csv'), index=False)
+
+        npz_path = os.path.join(self.hparams.save_dir, 'test_eval.npz')
+        np.savez(npz_path, preds=total_preds, label_ids=total_label_ids, feats=total_feats,
+                 logits=total_logits, labels=total_labels, file_ids=total_file_ids)
+        print('Test outputs saved to {}.'.format(self.hparams.save_dir))
 
     def on_predict_start(self):
         """
@@ -255,6 +263,10 @@ class Plain(pl.LightningModule):
             preds: Predictions from the model.
             labels: Ground truth labels.
             print_class_acc (bool): Flag to print class-wise accuracy.
+
+        Returns:
+            pd.DataFrame: Class-wise accuracy, one row per label present in `labels`,
+                carrying a train_class_counts column when the training split is loaded.
         """
         class_acc, mac_acc, mic_acc = acc(preds, labels)
         unique_eval_labels = np.unique(labels)
@@ -262,28 +274,27 @@ class Plain(pl.LightningModule):
         self.log("valid_mac_acc", mac_acc * 100)
         self.log("valid_mic_acc", mic_acc * 100)
 
+        has_counts = self.train_class_counts is not None
+
+        acc_df = pd.DataFrame({
+            'label_ids': unique_eval_labels,
+            'labels': [self.id_to_labels[i] for i in unique_eval_labels],
+            'acc': pd.to_numeric(class_acc),
+        })
+        if has_counts:
+            acc_df.insert(2, 'train_class_counts',
+                          [self.train_class_counts[i] for i in unique_eval_labels])
+
         if print_class_acc:
+            print('\n')
+            for row in acc_df.itertuples(index=False):
+                if has_counts:
+                    info = '{:>20} ({:<3}, tr {:>3}) Acc: '.format(row.labels,
+                                                                   row.label_ids,
+                                                                   row.train_class_counts)
+                else:
+                    info = '{:>20} ({:<3}) Acc: '.format(row.labels, row.label_ids)
+                info += '{:.2f}'.format(row.acc * 100)
+                print(info)
 
-            if self.train_class_counts is not None:
-                acc_list = [(class_acc[i], unique_eval_labels[i],
-                             self.id_to_labels[unique_eval_labels[i]],
-                             self.train_class_counts[unique_eval_labels[i]])
-                             for i in range(len(class_acc))]
-
-                print('\n')
-                for i in range(len(class_acc)):
-                    info = '{:>20} ({:<3}, tr {:>3}) Acc: '.format(acc_list[i][2],
-                                                                   acc_list[i][1],
-                                                                   acc_list[i][3])
-                    info += '{:.2f}'.format(acc_list[i][0] * 100)
-                    print(info)
-            else:
-                acc_list = [(class_acc[i], unique_eval_labels[i],
-                             self.id_to_labels[unique_eval_labels[i]])
-                             for i in range(len(class_acc))]
-
-                print('\n')
-                for i in range(len(class_acc)):
-                    info = '{:>20} ({:<3}) Acc: '.format(acc_list[i][2], acc_list[i][1])
-                    info += '{:.2f}'.format(acc_list[i][0] * 100)
-                    print(info)
+        return acc_df

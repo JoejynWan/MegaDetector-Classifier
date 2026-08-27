@@ -104,6 +104,12 @@ def main(
             # Crop validation data
             batch_detection_cropping.batch_detection_cropping(conf.dataset_root, os.path.join(conf.dataset_root, "cropped_resized"), val_annotations)
 
+    # Directory for evaluation outputs, kept alongside this run's logs
+    log_folder = 'log_dev' if dev else 'log'
+    conf.save_dir = os.path.join(log_folder, conf.log_dir, conf.algorithm,
+                                 '{}_{}'.format(conf.algorithm, conf.conf_id))
+    os.makedirs(conf.save_dir, exist_ok=True)
+
     # Dataset and algorithm loading based on the configuration
     dataset = datasets.__dict__[conf.dataset_name](conf=conf)
     learner = algorithms.__dict__[conf.algorithm](conf=conf,
@@ -111,7 +117,6 @@ def main(
                                                   id_to_labels=dataset.id_to_labels)
 
     # Logger setup based on the specified logger type
-    log_folder = 'log_dev' if dev else 'log'
     logger = None
     if logger_type == 'csv':
         logger = CSVLogger(
