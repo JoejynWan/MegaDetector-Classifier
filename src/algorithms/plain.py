@@ -260,7 +260,7 @@ class Plain(pl.LightningModule):
 
         if print_class_acc:
 
-            if self.train_class_counts:
+            if self.train_class_counts is not None:
                 acc_list = [(class_acc[i], unique_eval_labels[i],
                              self.id_to_labels[unique_eval_labels[i]],
                              self.train_class_counts[unique_eval_labels[i]])
