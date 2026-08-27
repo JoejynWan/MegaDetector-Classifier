@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "megadetector-classifier"
+version = "0.1.0"
+description = "Classification fine-tuning for camera-trap species identification"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+dependencies = [
+    "PytorchWildlife",
+    "scikit_learn",
+    "lightning",
+    "munch",
+    "typer",
+    "timm",
+    "wget",
+    "supervision",
+    "Pillow",
+    "tqdm",
+]
+
+[project.urls]
+Homepage = "https://github.com/microsoft/MegaDetector-Classifier"
+
+# The training code lives in src/, which is far too generic a name to expose as
+# a top-level import. Map it to md_classifier without renaming the directory, so
+# diffs against upstream stay clean and `python main.py` from the repo root goes
+# on working. Packages are listed explicitly because auto-discovery would find
+# them under their on-disk name and ignore the remap.
+[tool.setuptools]
+package-dir = { md_classifier = "src" }
+packages = [
+    "md_classifier",
+    "md_classifier.algorithms",
+    "md_classifier.data",
+    "md_classifier.datasets",
+    "md_classifier.models",
+    "md_classifier.models.classification",
+    "md_classifier.models.classification.resnet_base",
+    "md_classifier.models.classification.speciesnet_base",
+    "md_classifier.models.classification.timm_base",
+    "md_classifier.utils",
+]
