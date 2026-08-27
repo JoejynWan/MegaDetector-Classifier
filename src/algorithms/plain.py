@@ -119,7 +119,11 @@ class Plain(pl.LightningModule):
         feats = self.net.feature(data)
         logits = self.net.classifier(feats)
         preds = logits.argmax(dim=1)
-        
+
+        # Track the validation loss alongside the accuracy metrics
+        loss = self.net.criterion_cls(logits, label_ids)
+        self.log("valid_loss", loss)
+
         self.val_st_outs.append((preds.detach().cpu().numpy(),
                                  label_ids.detach().cpu().numpy()))
 
